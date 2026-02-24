@@ -1,5 +1,6 @@
 <?php
 include 'includes/db_connect.php';
+include 'includes/ml_helper.php';
 
 $message = '';
 $message_type = '';
@@ -72,7 +73,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             <form method="POST">
                 <div class="form-row">
                     <div class="form-group">
-                        <label for="category">Category *</label>
+                        <label for="category">Category * <span id="ai-badge" style="display:none; font-size:11px; background:#00b4cc; color:white; padding:2px 6px; border-radius:3px; margin-left:6px;">🤖 AI Suggested</span></label>
                         <select name="category" id="category" required>
                             <option value="">-- Select Category --</option>
                             <option value="Food">🍔 Food & Dining</option>
@@ -95,6 +96,7 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
                     <div class="form-group">
                         <label for="description">Description *</label>
                         <input type="text" name="description" id="description" placeholder="What did you spend on?" required>
+                        <div id="ai-suggestion" style="margin-top: 8px; font-size: 12px; color: #00b4cc; display: none;"></div>
                     </div>
                     <div class="form-group">
                         <label for="expense_date">Date *</label>
@@ -107,6 +109,71 @@ if ($_SERVER['REQUEST_METHOD'] == 'POST') {
             </form>
         </div>
     </div>
-    
+
+    <script>
+        // Deep Learning AI Category Prediction
+        const descriptionInput = document.getElementById('description');
+        const categorySelect = document.getElementById('category');
+        const aiSuggestion = document.getElementById('ai-suggestion');
+        const aiBadge = document.getElementById('ai-badge');
+        
+        let predictionTimer;
+        
+        descriptionInput.addEventListener('input', function() {
+            clearTimeout(predictionTimer);
+            const description = this.value.trim();
+            
+            // Only predict if description has at least 5 characters
+            if (description.length >= 5) {
+                // Debounce the prediction
+                predictionTimer = setTimeout(() => {
+                    predictCategory(description);
+                }, 500);
+            } else {
+                aiSuggestion.innerHTML = '';
+                aiSuggestion.style.display = 'none';
+                aiBadge.style.display = 'none';
+                categorySelect.style.borderColor = 'rgba(0,0,0,0.06)';
+            }
+        });
+        
+        async function predictCategory(description) {
+            try {
+                const response = await fetch('http://127.0.0.1:5000/api/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ description: description })
+                });
+                
+                if (!response.ok) {
+                    throw new Error('Prediction failed');
+                }
+                
+                const data = await response.json();
+                
+                if (data.success && data.category) {
+                    const confidence = (data.confidence * 100).toFixed(0);
+                    
+                    // Show suggestion
+                    aiSuggestion.innerHTML = `<strong>🤖 AI Suggestion:</strong> ${data.category} (${confidence}% confident)`;
+                    aiSuggestion.style.display = 'block';
+                    aiBadge.style.display = 'inline-block';
+                    
+                    // Highlight the category if confidence is high enough
+                    if (data.confidence >= 0.7) {
+                        categorySelect.value = data.category;
+                        categorySelect.style.borderColor = '#00b4cc';
+                        categorySelect.style.boxShadow = '0 10px 20px rgba(0,180,204,0.1)';
+                    }
+                }
+            } catch (error) {
+                console.log('AI prediction unavailable:', error);
+                aiSuggestion.innerHTML = '';
+                aiSuggestion.style.display = 'none';
+            }
+        }
+    </script>
 </body>
 </html>
